@@ -1,0 +1,29 @@
+[
+  {
+    "record_id": 1,
+    "customer": "Ahmed",
+    "amount": 600,
+    "discount": 50,
+    "tier": "wholesale",
+    "state": "confirmed",
+    "net_total": 550
+  },
+  {
+    "record_id": 2,
+    "customer": "Sara",
+    "amount": 300,
+    "discount": 0,
+    "tier": "retail",
+    "state": "draft",
+    "net_total": 300
+  },
+  {
+    "record_id": 3,
+    "customer": "Nile Co.",
+    "amount": 1200,
+    "discount": 0,
+    "tier": "company",
+    "state": "confirmed",
+    "net_total": 1200
+  }
+]
