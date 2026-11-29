@@ -87,24 +87,22 @@ def export_orders(orders, filename="orders.json"):
 
 
 if __name__ == "__main__":
+    order1 = Order(customer="Ahmed", tier="wholesale", amount=500)
+    order2 = Order(customer="Sara", tier="retail", amount=300)
+    order3 = Order(customer="Nile Co.", tier="company", amount=1200)
 
-    if __name__ == "__main__":
-        order1 = Order(customer="Ahmed", tier="wholesale", amount=500)
-        order2 = Order(customer="Sara", tier="retail", amount=300)
-        order3 = Order(customer="Nile Co.", tier="company", amount=1200)
+    order1.add_amount(100)
+    order1.apply_discount(50)
+    order1.confirm()
+    order3.confirm()
 
-        order1.add_amount(100)
-        order1.apply_discount(50)
-        order1.confirm()
-        order3.confirm()
+    print(f"Order 1 Net Total: {order1.net_total}")
+    order1.show_logs()
 
-        print(f"Order 1 Net Total: {order1.net_total}")
-        order1.show_logs()
+    try:
+        order1.apply_discount(-20)
+    except ValueError as e:
+        print(f"Caught Error: {e}")
 
-        try:
-            order1.apply_discount(-20)
-        except ValueError as e:
-            print(f"Caught Error: {e}")
-
-        export_orders([order1, order2, order3])
-        print("orders.json exported successfully!")
+    export_orders([order1, order2, order3])
+    print("orders.json exported successfully!")
