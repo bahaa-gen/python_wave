@@ -1,9 +1,8 @@
 import json
 from datetime import datetime
-from encodings import utf_8
 from functools import wraps
 
-
+# Base class for all records. Auto-assign an ID on creation
 class BaseRecord:
     _next_id = 1
 
@@ -20,6 +19,7 @@ class BaseRecord:
         return True
 
 
+# Tracks changes to a record. Adds an audit_log list to any class using it
 class AuditMixin:
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -36,6 +36,7 @@ class AuditMixin:
             print(record)
 
 
+# Decorator raises ValueError if any numeric arg is <= 0
 def validate_positive(func):
     @wraps(func)
     def wrapper(*args, **kwargs):
@@ -47,6 +48,7 @@ def validate_positive(func):
     return wrapper
 
 
+# Represents a customer order. Combines BaseRecord (ID) & AuditMixin (logging)
 class Order(AuditMixin, BaseRecord):
     def __init__(self, customer, tier, amount, discount=0, state="draft"):
         super().__init__(customer=customer, tier=tier, amount=amount, discount=discount, state=state)
@@ -55,10 +57,12 @@ class Order(AuditMixin, BaseRecord):
     def net_total(self):
         return self.amount - self.discount
 
+# Adds extra to the current amount. Rejects negative values
     @validate_positive
     def add_amount(self, extra):
         self.write(amount=self.amount + extra)
 
+# Set the discount. Discount must be positive and <= amount
     @validate_positive
     def apply_discount(self, value):
         if value > self.amount:
@@ -80,6 +84,7 @@ class Order(AuditMixin, BaseRecord):
         }
 
 
+# Save a list of order to a JSON file
 def export_orders(orders, filename="orders.json"):
     data = [order.to_dict() for order in orders]
     with open(filename, "w", encoding="utf-8") as f:
