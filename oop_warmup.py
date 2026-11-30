@@ -1,6 +1,8 @@
 import json
+import fields
 from datetime import datetime
 from functools import wraps
+
 
 # Base class for all records. Auto-assign an ID on creation
 class BaseRecord:
@@ -50,19 +52,22 @@ def validate_positive(func):
 
 # Represents a customer order. Combines BaseRecord (ID) & AuditMixin (logging)
 class Order(AuditMixin, BaseRecord):
-    def __init__(self, customer, tier, amount, discount=0, state="draft"):
-        super().__init__(customer=customer, tier=tier, amount=amount, discount=discount, state=state)
+    customer = fields.Char(required=True)
+    tier = fields.Char()
+    amount = fields.Float(required=True)
+    discount = fields.Float(default=0.0)
+    state = fields.Char(default="draft")
 
     @property
     def net_total(self):
         return self.amount - self.discount
 
-# Adds extra to the current amount. Rejects negative values
+    # Adds extra to the current amount. Rejects negative values
     @validate_positive
     def add_amount(self, extra):
         self.write(amount=self.amount + extra)
 
-# Set the discount. Discount must be positive and <= amount
+    # Set the discount. Discount must be positive and <= amount
     @validate_positive
     def apply_discount(self, value):
         if value > self.amount:
