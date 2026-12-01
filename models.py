@@ -1,4 +1,3 @@
-import json
 import fields
 from datetime import datetime
 from functools import wraps
@@ -9,16 +8,43 @@ class BaseRecord:
     _next_id = 1
 
     def __init__(self, *args, **kwargs):
-        self.record_id = BaseRecord._next_id
-        BaseRecord._next_id += 1
+        record_id = kwargs.pop("record_id", None)
         for key, value in kwargs.items():
             setattr(self, key, value)
+        for name, field in self._get_fields().items():
+            if field.required and getattr(self, name) is None:
+                raise ValueError(f"{name} is required")
+        if record_id is None:
+            record_id = BaseRecord._next_id
+        self.record_id = record_id
+        BaseRecord._next_id = max(BaseRecord._next_id, record_id + 1)
         super().__init__()
 
     def write(self, **kwargs):
         for key, value in kwargs.items():
             setattr(self, key, value)
         return True
+
+    @classmethod
+    def _get_fields(cls):
+        result = {}
+        for klass in cls.__mro__:
+            for name, attr in vars(klass).items():
+                if isinstance(attr, fields.Field):
+                    result[name] = attr
+        return result
+
+    def to_dict(self):
+        data = {"record_id": self.record_id}
+        for name in self._get_fields().keys():
+            data[name] = getattr(self, name)
+        return data
+    @classmethod
+    def from_dict(cls, data):
+        data = dict(data)
+        allowed = set(cls._get_fields()) | {"record_id"}
+        cleaned_data = {k: v for k, v in data.items() if k in allowed}
+        return cls(**cleaned_data)
 
 
 # Tracks changes to a record. Adds an audit_log list to any class using it
@@ -50,13 +76,6 @@ def validate_positive(func):
     return wrapper
 
 
-# Save a list of order to a JSON file
-def export_orders(orders, filename="orders.json"):
-    data = [order.to_dict() for order in orders]
-    with open(filename, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-
-
 class Customer(BaseRecord):
     _store = {}
     name = fields.Char(required=True)
@@ -79,7 +98,7 @@ class Product(BaseRecord):
 
     def reduce_stock_quantity(self, quantity):
         if quantity > self.stock_quantity:
-            raise ValueError("Stock quantity must be less than or equal to stock quantity")
+            raise ValueError(f"Oops tock quantity is not enough!. The quantity in stock is {self.stock_quantity}")
         self.stock_quantity -= quantity
 
 
