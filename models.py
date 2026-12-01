@@ -1,33 +1,51 @@
-import fields
+"""Domain models: BaseRecord, AuditMixin, Customer, Product, Order.
+
+Rule: this module knows nothing about files. storage.py imports models,
+never the other way round (avoids circular imports).
+"""
 from datetime import datetime
 from functools import wraps
 
+import fields
 
-# Base class for all records. Auto-assign an ID on creation
+
 class BaseRecord:
+    """Base class for every record: ID handling, validation, dict conversion."""
+
+    # One counter shared by all models, so IDs are unique across the program.
     _next_id = 1
 
     def __init__(self, *args, **kwargs):
+        # Take record_id out first so the setattr loop below does not treat
+        # it as a Field. It is only passed when loading from a file.
         record_id = kwargs.pop("record_id", None)
+
+        # Each setattr goes through the Field descriptor -> type validation.
         for key, value in kwargs.items():
             setattr(self, key, value)
+
+        # Required check. getattr applies the default, so a field with a
+        # default (e.g. tier="Retail") passes even if it was not provided.
         for name, field in self._get_fields().items():
             if field.required and getattr(self, name) is None:
                 raise ValueError(f"{name} is required")
+
+        # The ID is assigned AFTER validation, so a failed record does not
+        # burn an ID.
         if record_id is None:
             record_id = BaseRecord._next_id
         self.record_id = record_id
+
+        # Keep the counter ahead of every ID in use. This is what prevents
+        # collisions after loading records with old IDs from a file.
         BaseRecord._next_id = max(BaseRecord._next_id, record_id + 1)
         super().__init__()
 
-    def write(self, **kwargs):
-        for key, value in kwargs.items():
-            setattr(self, key, value)
-        return True
-
     @classmethod
     def _get_fields(cls):
+        """Return {name: Field} for this class and all its parents."""
         result = {}
+        # __mro__ = the class plus all ancestors, so inherited fields count.
         for klass in cls.__mro__:
             for name, attr in vars(klass).items():
                 if isinstance(attr, fields.Field):
@@ -35,27 +53,38 @@ class BaseRecord:
         return result
 
     def to_dict(self):
-        data = {"record_id": self.record_id}
-        for name in self._get_fields().keys():
+        """Convert the record to a plain dict (JSON-ready)."""
+        data = {"record_id": self.record_id}  # not a Field, so added manually
+        for name in self._get_fields():
             data[name] = getattr(self, name)
         return data
+
     @classmethod
     def from_dict(cls, data):
-        data = dict(data)
+        """Build a record from a dict (the reverse of to_dict)."""
+        data = dict(data)  # copy, never modify the caller's dict
         allowed = set(cls._get_fields()) | {"record_id"}
-        cleaned_data = {k: v for k, v in data.items() if k in allowed}
-        return cls(**cleaned_data)
+        # Drop unknown keys (e.g. a computed net_total saved by an old version).
+        clean = {k: v for k, v in data.items() if k in allowed}
+        return cls(**clean)  # __init__ validates and keeps the original ID
+
+    def write(self, **kwargs):
+        """Update fields (Odoo-style). Validation runs through the descriptors."""
+        for key, value in kwargs.items():
+            setattr(self, key, value)
+        return True
 
 
-# Tracks changes to a record. Adds an audit_log list to any class using it
 class AuditMixin:
+    """Adds an audit_log list that records creation and every write()."""
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.audit_log = []
         self.audit_log.append(f"Record {self.record_id} is created")
 
     def write(self, **kwargs):
-        result = super().write(**kwargs)
+        result = super().write(**kwargs)  # next write() in the MRO
         self.audit_log.append(f"Updated {kwargs} on {datetime.now().isoformat()}")
         return result
 
@@ -64,9 +93,10 @@ class AuditMixin:
             print(record)
 
 
-# Decorator raises ValueError if any numeric arg is <= 0
 def validate_positive(func):
-    @wraps(func)
+    """Decorator: raise ValueError if any numeric argument is <= 0."""
+
+    @wraps(func)  # keep the original function's name and docstring
     def wrapper(*args, **kwargs):
         for value in tuple(kwargs.values()) + args:
             if isinstance(value, (int, float)) and not isinstance(value, bool) and value <= 0:
@@ -77,6 +107,7 @@ def validate_positive(func):
 
 
 class Customer(BaseRecord):
+    # _store is the in-memory table: {record_id: record}
     _store = {}
     name = fields.Char(required=True)
     tier = fields.Char(required=True, default="Retail")
@@ -97,13 +128,17 @@ class Product(BaseRecord):
         Product._store[self.record_id] = self
 
     def reduce_stock_quantity(self, quantity):
+        """Reduce stock; raise ValueError if there is not enough."""
         if quantity > self.stock_quantity:
-            raise ValueError(f"Oops tock quantity is not enough!. The quantity in stock is {self.stock_quantity}")
+            raise ValueError(
+                f"Insufficient stock: requested {quantity}, available {self.stock_quantity}"
+            )
         self.stock_quantity -= quantity
 
 
 class Order(AuditMixin, BaseRecord):
     _store = {}
+    # Orders keep IDs, not objects. This keeps to_dict/JSON simple.
     customer_id = fields.Integer(required=True)
     product_id = fields.Integer(required=True)
     quantity = fields.Integer(required=True)
@@ -115,16 +150,18 @@ class Order(AuditMixin, BaseRecord):
 
     @property
     def net_total(self):
-        pro: Product | None = Product._store.get(self.product_id)
+        """Computed value (not a Field, so it is not saved to JSON)."""
+        pro = Product._store.get(self.product_id)
         if pro is None:
             raise ValueError(f"Product {self.product_id} not found")
         return self.quantity * pro.price
 
     def confirm(self):
+        """draft -> confirmed, and reduce the product stock."""
         if self.state != "draft":
             raise ValueError("Order state must be 'draft'")
-        pro: Product | None = Product._store.get(self.product_id)
+        pro = Product._store.get(self.product_id)
         if pro is None:
             raise ValueError(f"Product {self.product_id} not found")
-        pro.reduce_stock_quantity(self.quantity)
+        pro.reduce_stock_quantity(self.quantity)  # raises if stock is short
         self.write(state="confirmed")
