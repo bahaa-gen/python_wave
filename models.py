@@ -192,5 +192,5 @@ class Order(AuditMixin, BaseRecord):
         pro = Product._store.get(self.product_id)
         if pro is None:
             raise ValueError(f"Product {self.product_id} not found")
-        pro.reduce_stock_quantity(self.quantity)  # raises if stock is short
+        pro.reduce_stock_quantity(self.quantity)
         self.write(state="confirmed")
