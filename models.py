@@ -74,9 +74,26 @@ class BaseRecord:
             setattr(self, key, value)
         return True
 
+    @classmethod
+    def search(cls, condition=None):
+        """Search fields (Odoo-style). Return records matching condition(record); all records if None."""
+
+        if condition is None:
+            return list(cls._store.values())
+        filtered = []
+        for record in cls._store.values():
+            if condition(record):
+                filtered.append(record)
+        return filtered
+
+    def unlink(self):
+        """Delete record (Odoo-style). Remove this record from its model's _store."""
+        self._store.pop(self.record_id, None)
+        return True
+
 
 class AuditMixin:
-    """Adds an audit_log list that records creation and every write()."""
+    """Add an in-memory audit_log (not saved to JSON) of creation and every write()."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -116,6 +133,12 @@ class Customer(BaseRecord):
         super().__init__(*args, **kwargs)
         Customer._store[self.record_id] = self
 
+    def unlink(self):
+        """Delete record (Odoo-style). Raise ValueError if an order uses this customer."""
+        if Order.search(lambda order: self.record_id == order.customer_id):
+            raise ValueError(f"Cannot delete customer {self.record_id}: it has an existing order")
+        return super().unlink()
+
 
 class Product(BaseRecord):
     _store = {}
@@ -134,6 +157,12 @@ class Product(BaseRecord):
                 f"Insufficient stock: requested {quantity}, available {self.stock_quantity}"
             )
         self.stock_quantity -= quantity
+
+    def unlink(self):
+        """ Delete record(Odoo - style).Raise ValueError if an order use this product  """
+        if Order.search(lambda order: self.record_id == order.product_id):
+            raise ValueError(f"Cannot delete product {self.record_id}: it is used by an existing order")
+        return super().unlink()
 
 
 class Order(AuditMixin, BaseRecord):
