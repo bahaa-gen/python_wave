@@ -194,3 +194,10 @@ class Order(AuditMixin, BaseRecord):
             raise ValueError(f"Product {self.product_id} not found")
         pro.reduce_stock_quantity(self.quantity)
         self.write(state="confirmed")
+
+    def unlink(self):
+        """Delete record (Odoo-style). Raise ValueError if a journal entry uses this order."""
+        from accounting import JournalEntry
+        if JournalEntry.search(lambda entry: self.record_id == entry.order_id):
+            raise ValueError(f"Cannot delete order {self.record_id}: it has an existing journal entry")
+        return super().unlink()

@@ -3,17 +3,21 @@ import json
 import os
 
 from models import Customer, Product, Order
+from accounting import JournalEntry
 
 CUSTOMERS_FILE = "customers.json"
 PRODUCTS_FILE = "products.json"
 ORDERS_FILE = "orders.json"
+JOURNALS_FILE = "journals.json"
 
 # The order matters: Orders point to Customers and Products,
-# so those must be loaded first.
+# so those must be loaded first. Journal entries point to Orders,
+# so they come last.
 MODELS = [
     (Customer, CUSTOMERS_FILE),
     (Product, PRODUCTS_FILE),
     (Order, ORDERS_FILE),
+    (JournalEntry, JOURNALS_FILE),
 ]
 
 
@@ -80,8 +84,23 @@ def save_all():
 
 
 def load_all():
-    """Load everything in dependency order, then check order references."""
+    """Load everything in dependency order, then check references.
+    Orders are checked against customers and products,
+    and journal entries are checked against orders.
+    """
     for cls, filename in MODELS:
         records = load(cls, filename)
         if cls is Order:
             _check_order_refs(records)
+        if cls is JournalEntry:
+            _check_journal_refs(records)
+
+
+def _check_journal_refs(journals):
+    """Drop journal entries whose order no longer exists.
+    Prints a warning and removes each bad entry from JournalEntry._store
+    instead of stopping the whole load."""
+    for journal in journals:
+        if journal.order_id not in Order._store:
+            print(f"Skipped journal{journal.record_id}. Order {journal.order_id} not found in Orders!")
+            journal.unlink()
