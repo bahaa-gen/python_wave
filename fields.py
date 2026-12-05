@@ -10,16 +10,19 @@ class Field:
     """Base descriptor. Subclasses override validate()."""
 
     def __init__(self, default=None, required=False):
+        """Store the default value and the required flag."""
         self.default = default      # returned when the record has no value yet
         self.required = required    # checked by BaseRecord.__init__
 
     def __set_name__(self, owner, name):
+        """Remember the attribute name and the class this field belongs to."""
         # Python calls this once when the class body is created.
         # It tells the descriptor the attribute name it was assigned to.
         self.name = name
         self.owner = owner
 
     def __get__(self, instance, owner):
+        """Return the stored value (or the default), or the Field itself on the class."""
         # Accessed on the class (Product.name) -> return the Field itself,
         # which is what BaseRecord._get_fields relies on.
         if instance is None:
@@ -29,11 +32,15 @@ class Field:
         return instance.__dict__.get(self.name, self.default)
 
     def __set__(self, instance, value):
+        """Validate the value, then store it on the instance."""
         self.validate(value)                  # raises TypeError/ValueError
         instance.__dict__[self.name] = value  # store only valid values
 
     def validate(self, value):
-        """Hook for subclasses. The base class accepts anything."""
+        """Check a value before it is stored (hook for subclasses).
+
+        The base class accepts anything.
+        """
         pass
 
 
@@ -41,6 +48,7 @@ class Char(Field):
     """Text only."""
 
     def validate(self, value):
+        """Raise TypeError if the value is not text."""
         if value is not None and not isinstance(value, str):
             raise TypeError(f"{self.name} must be a text, got {type(value)}")
 
@@ -61,6 +69,7 @@ class Float(Field):
     """Non-negative numbers (int or float)."""
 
     def validate(self, value):
+        """Raise TypeError if the value is not a number, ValueError if it is negative."""
         if value is not None:
             if isinstance(value, bool) or not isinstance(value, (float, int)):
                 raise TypeError(f"{self.name} must be a float, got {type(value)}")
@@ -72,5 +81,6 @@ class Boolean(Field):
     """True / False only."""
 
     def validate(self, value):
+        """Raise TypeError if the value is not a bool."""
         if value is not None and not isinstance(value, bool):
             raise TypeError(f"{self.name} must be a boolean, got {type(value)}")
