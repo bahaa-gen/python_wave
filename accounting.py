@@ -23,12 +23,16 @@ class JournalEntry(BaseRecord):
     date = fields.Char(required=True)  # ISO text, passed by confirm_order
 
     def __init__(self, *args, **kwargs):
+        """Create the entry and register it in JournalEntry._store."""
         super().__init__(*args, **kwargs)
         JournalEntry._store[self.record_id] = self
 
 
 def confirm_order(order):
-    """Confirm the order, then create and return its JournalEntry."""
+    """Confirm the order, then create and return its JournalEntry.
+
+    Raise ValueError (from order.confirm()) if the order cannot be confirmed.
+    """
     order.confirm()  # first: if stock is short it raises, so no entry is created
     entry = JournalEntry(
         debit_account=ACCOUNTS_RECEIVABLE,
