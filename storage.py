@@ -34,6 +34,7 @@ def load(cls, filename):
     - Missing file     -> [] (normal on first run)
     - Corrupted JSON   -> message + []
     - One bad record   -> warning, skip it, keep loading the rest
+
     Records register themselves in cls._store inside __init__.
     """
     if not os.path.exists(filename):
@@ -78,13 +79,14 @@ def _check_order_refs(orders):
 
 
 def save_all():
-    """Save customers, products and orders to their files."""
+    """Save every model (customers, products, orders, journals) to its file."""
     for cls, filename in MODELS:
         save(list(cls._store.values()), filename)
 
 
 def load_all():
     """Load everything in dependency order, then check references.
+
     Orders are checked against customers and products,
     and journal entries are checked against orders.
     """
@@ -98,9 +100,12 @@ def load_all():
 
 def _check_journal_refs(journals):
     """Drop journal entries whose order no longer exists.
-    Prints a warning and removes each bad entry from JournalEntry._store
-    instead of stopping the whole load."""
+
+    Print a warning and remove each bad entry from JournalEntry._store
+    instead of stopping the whole load.
+    """
     for journal in journals:
+        # unlink() only touches _store, so looping over the list is safe.
         if journal.order_id not in Order._store:
-            print(f"Skipped journal{journal.record_id}. Order {journal.order_id} not found in Orders!")
+            print(f"Skipped journal {journal.record_id}. Order {journal.order_id} not found in Orders!")
             journal.unlink()
