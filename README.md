@@ -15,6 +15,14 @@ field descriptors, constraints and computed fields work together.
   - `Order.confirm()`: `draft -> confirmed` and reduces product stock
     (raises `ValueError` if stock is insufficient)
   - `Order.net_total`: computed property (quantity x product price)
+- **Search and delete** (`BaseRecord`): `search(condition)` and `unlink()`;
+  `unlink()` is blocked while another record still references the record
+  (customer/product -> order, order -> journal entry)
+- **Accounting** (`accounting.py`): `JournalEntry` and `confirm_order()`,
+  which confirms an order and creates its entry
+  (Debit: Accounts Receivable, Credit: Sales Revenue)
+- **CLI menu** (`main.py`): create customers, products and orders, confirm
+  orders, show journal entries and export to JSON
 - **JSON persistence** (`storage.py`)
   - `save` / `load` for any model
   - `save_all` / `load_all` using one file per model, loaded in dependency order
@@ -30,8 +38,8 @@ field descriptors, constraints and computed fields work together.
 | `fields.py` | Field descriptors with validation |
 | `models.py` | Customer, Product, Order, mixin, decorator |
 | `storage.py` | JSON save/load and reference checks |
-| `accounting.py` | Journal entries (planned) |
-| `main.py` | Text menu (planned) |
+| `accounting.py` | Journal entries and order confirmation |
+| `main.py` | Text menu |
 
 ## Design notes
 
@@ -51,7 +59,7 @@ p = Product(name="Pen", price=10, stock_quantity=5)
 o = Order(customer_id=c.record_id, product_id=p.record_id, quantity=2)
 o.confirm()
 print(o.net_total)   # 20
-save_all()           # customers.json, products.json, orders.json
+save_all()           # customers, products, orders and journals .json
 
 # in a new run:
 load_all()
@@ -63,10 +71,10 @@ load_all()
 - [x] `Customer` / `Product` with validation
 - [x] Stock check on order confirmation
 - [x] JSON read/write with ID preservation and reference checks
-- [ ] `search()` and `unlink()` with reference protection
-- [ ] Accounting journal entries (Debit: Accounts Receivable, Credit: Sales Revenue)
-- [ ] CLI menu in `main.py`
-- [ ] Export `journals.json`
+- [x] `search()` and `unlink()` with reference protection
+- [x] Accounting journal entries (Debit: Accounts Receivable, Credit: Sales Revenue)
+- [x] CLI menu in `main.py`
+- [x] Export `journals.json`
 
 ## Running
 
